@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --green:#0B6E4F; --bg:#F3F5F4; --ink:#17201c; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,'Segoe UI',Roboto,sans-serif; background:var(--bg); color:var(--ink); margin:0; padding:24px 16px 60px; }
+  .wrap { max-width:760px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:#5a6660; font-size:14px; margin:0 0 20px; }
+  .card { background:#fff; border:1px solid #e3e8e5; border-radius:14px; padding:20px; margin-bottom:16px; }
+  .card h2 { font-size:16px; margin:0 0 12px; color:var(--green); }
+  label { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
+  input[type=text], input[type=tel], textarea, select {
+    width:100%; padding:10px 12px; border:1px solid #cfd8d3; border-radius:8px; font-size:14px; font-family:inherit; background:#fff;
+  }
+  textarea { min-height:110px; resize:vertical; }
+  button { background:var(--green); color:#fff; border:0; border-radius:8px; padding:11px 18px; font-size:14px; font-weight:600; cursor:pointer; margin-top:12px; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:#fff; color:var(--green); border:1.5px solid var(--green); }
+  button.gray { background:#6a736e; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; }
+  .chip { background:#e9f2ee; color:var(--green); border:1px solid #bcd8cc; border-radius:999px; padding:7px 14px; font-size:13px; font-weight:600; cursor:pointer; }
+  .status { font-size:13px; margin-top:10px; padding:10px 12px; border-radius:8px; display:none; }
+  .status.ok { display:block; background:#e9f7ef; color:#0b6e4f; }
+  .status.err { display:block; background:#fdecea; color:#a4262c; }
+  .status.busy { display:block; background:#fff8e1; color:#7a5c00; }
+  .preview { border:1.5px dashed #bcd8cc; border-radius:10px; padding:14px; margin-top:14px; display:none; }
+  .preview a { color:var(--green); font-weight:700; }
+  .muted { font-size:12px; color:#78827c; }
+  .pill { display:inline-block; font-size:11px; background:var(--green); color:#fff; border-radius:999px; padding:2px 10px; vertical-align:middle; }
+  .tabs { display:flex; gap:8px; margin-bottom:8px; }
+  .tab { flex:1; text-align:center; padding:9px; border:1.5px solid #cfd8d3; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; background:#fff; }
+  .tab.on { border-color:var(--green); background:#e9f2ee; color:var(--green); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Scaler AI Builder <span class="pill">Build &amp; Prep</span></h1>
+  <p class="sub">Pre-call BDA nudges + post-call personalised PDFs, on WhatsApp. Lead-facing sends always pass the BDA approval gate.</p>
+
+  <div class="card">
+    <h2>1 &middot; Onboarding</h2>
+    <label>Evaluator / demo WhatsApp number (with country code)</label>
+    <input type="tel" id="phone" placeholder="+91XXXXXXXXXX">
+    <label>Sending as BDA</label>
+    <select id="bdaSelect"><option value="">(no BDA selected - generic)</option></select>
+    <p class="muted">BDAs live in the <a id="sheetLink" href="#" target="_blank">Ops Log sheet</a>, tab "BDAs": add name, WhatsApp and style notes there, then reload this page. If a BDA has their own number, their nudges go there; otherwise everything lands on the number above.</p>
+    <button onclick="savePhone()">Save number</button>
+    <div id="phoneStatus" class="status"></div>
+  </div>
+
+  <div class="card">
+    <h2>2 &middot; Lead input</h2>
+    <div class="row" style="margin-bottom:10px;">
+      <span class="chip" onclick="preset('rohan')">Load Rohan</span>
+      <span class="chip" onclick="preset('karthik')">Load Karthik</span>
+      <span class="chip" onclick="preset('meera')">Load Meera</span>
+    </div>
+    <label>Lead name</label>
+    <input type="text" id="leadName" placeholder="e.g. Rohan Sharma">
+    <label>Lead profile</label>
+    <textarea id="profile" placeholder="Role, company, experience, education, stated intent..."></textarea>
+    <label style="margin-top:16px;">Call input mode</label>
+    <div class="tabs">
+      <div class="tab on" id="tabText" onclick="setMode('text')">Transcript (text)</div>
+      <div class="tab" id="tabAudio" onclick="setMode('audio')">Call recording (audio)</div>
+    </div>
+    <div id="modeText"><textarea id="transcript" placeholder="Paste the call transcript here..."></textarea></div>
+    <div id="modeAudio" class="hidden">
+      <input type="file" id="audioFile" accept="audio/*">
+      <button class="ghost" onclick="transcribe()">Transcribe recording</button>
+      <div id="audioStatus" class="status"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3 &middot; Pre-call nudge &rarr; BDA WhatsApp</h2>
+    <p class="muted">Internal briefing to the BDA. No approval gate needed.</p>
+    <button onclick="sendNudge()" id="btnNudge">Generate &amp; send nudge</button>
+    <div id="nudgeStatus" class="status"></div>
+    <div id="nudgePreview" class="preview"></div>
+  </div>
+
+  <div class="card">
+    <h2>4 &middot; Post-call PDF &rarr; lead WhatsApp <span class="pill">approval gate</span></h2>
+    <p class="muted">Generates the personalised PDF from profile + transcript. Nothing sends until the BDA approves.</p>
+    <button onclick="makePdf()" id="btnPdf">Generate PDF preview</button>
+    <div id="pdfStatus" class="status"></div>
+    <div id="pdfPreview" class="preview">
+      <p style="margin:0 0 8px;"><b>Preview:</b> <a id="pdfLink" href="#" target="_blank">Open PDF</a></p>
+      <label>Covering WhatsApp message (editable)</label>
+      <textarea id="covering"></textarea>
+      <div class="row">
+        <button onclick="approve()" id="btnApprove">Approve &amp; send</button>
+        <button class="gray" onclick="skip()">Skip</button>
+      </div>
+      <p class="muted" style="margin-top:8px;">Editing the message above = the "Edit" path. Approve sends the edited version.</p>
+    </div>
+    <div id="sendStatus" class="status"></div>
+  </div>
+
+  <p class="muted" style="text-align:center;">Every action logs in real time to the Ops Log Google Sheet.</p>
+</div>
+
+<script>
+var current = { mediaUrl:'', viewUrl:'', leadName:'' };
+
+var PRESETS = {
+  rohan: {
+    name: 'Rohan Sharma',
+    profile: 'Software Engineer, TCS. 4 YoE, banking clients (HDFC, Citi). B.Tech CSE VIT Vellore 2020. SDE-2. Recent AWS Solutions Architect cert. Intent: switch to a product company, tired of service work, interested in AI engineering roles. Current: 14 LPA.',
+    transcript: 'BDA: Rohan, what is bringing you to Scaler? Rohan: I have been at TCS for 4 years. Banking projects. I want to move to a product company - and I keep seeing AI engineering roles and wondering if I am already too late. BDA: Not too late. Have you looked at our AI Engineering program? Rohan: I have looked. Here is my question though - why should I pay Rs 3.5L when Andrew Ng has basically the same stuff for free on Coursera? What is actually different? BDA: Good question, let me get back to you on the specifics. Rohan: Also - realistically, what salary jump does someone like me get? If I am going from 14 LPA at TCS to 16 at another service company, the math does not work. BDA: We have data on that, I will share. Rohan: One more - I want to build real LLM applications. RAG, agents, evals. Is your program on that, or is it more theoretical ML? BDA: We will cover everything you need.'
+  },
+  karthik: {
+    name: 'Karthik Iyer',
+    profile: 'Senior Software Engineer, Google. 9 YoE. IIT Madras CS. 6 years at Google (Search infra), previously Microsoft. Frequent open-source contributor. Intent: exploring AI engineering, wants to know what the AI program offers someone at his level.',
+    transcript: 'BDA: Karthik, thanks for your time. Tell me what got you interested in Scaler. Karthik: Honestly, I am exploring. I already work at Google. I can read the papers. I just want to make sure I am not missing anything on the applied side. BDA: Of course. What would you want to learn? Karthik: My real question is - what would I actually learn here that I cannot pick up from papers or internal training? I need to be honest about that before I commit. BDA: Our curriculum is very hands-on. Karthik: Also - is your cohort going to be at my level? Because if I am tutoring everyone, I am not getting value. BDA: We have senior folks, yeah. Karthik: Last one - are your instructors people who have actually shipped production AI systems, or is it academic? I have sat through enough academic ML.'
+  },
+  meera: {
+    name: 'Meera Patel',
+    profile: 'Final-year B.Tech, Tier-3 college, 0 YoE. No LinkedIn provided. Intent: needs a job; family wants her to take a government job offer she received through campus, but she wants to work at a product company.',
+    transcript: 'BDA: Meera, tell me what is on your mind. Meera: I am in my final year. I got a government job offer through campus. My parents want me to take it. But I want to work at a product company. I am confused. BDA: I understand. How can we help? Meera: The first thing my parents are going to ask is - can you guarantee I will get a job after this? Because if I do not, I have turned down a secure government job for nothing. BDA: We have strong placement. Meera: And Rs 3.5L is more than what my family earns in a year. I genuinely do not know how people afford this. How does that work? BDA: We have financing options. Meera: Also - I am nervous about your entrance test. What if I cannot clear it? Does that mean I am not right for this?'
+  }
+};
+
+function $(id){ return document.getElementById(id); }
+function setStatus(id, cls, msg){ var el=$(id); el.className='status '+cls; el.textContent=msg; }
+
+function preset(key){
+  var p = PRESETS[key];
+  $('leadName').value = p.name; $('profile').value = p.profile; $('transcript').value = p.transcript;
+  setMode('text');
+}
+
+function setMode(m){
+  $('tabText').className = 'tab' + (m==='text' ? ' on' : '');
+  $('tabAudio').className = 'tab' + (m==='audio' ? ' on' : '');
+  $('modeText').className = (m==='text' ? '' : 'hidden');
+  $('modeAudio').className = (m==='audio' ? '' : 'hidden');
+}
+
+function savePhone(){
+  var v = $('phone').value.trim();
+  if(!v){ setStatus('phoneStatus','err','Enter a number first.'); return; }
+  setStatus('phoneStatus','busy','Saving...');
+  google.script.run
+    .withSuccessHandler(function(r){ setStatus('phoneStatus','ok','Saved: '+r.phone+'.'); })
+    .withFailureHandler(function(e){ setStatus('phoneStatus','err',e.message); })
+    .apiSaveOnboarding(v);
+}
+
+function transcribe(){
+  var f = $('audioFile').files[0];
+  if(!f){ setStatus('audioStatus','err','Choose an audio file first.'); return; }
+  if(f.size > 20*1024*1024){ setStatus('audioStatus','err','Keep the recording under 20 MB for the demo.'); return; }
+  setStatus('audioStatus','busy','Uploading and transcribing (Deepgram)...');
+  var reader = new FileReader();
+  reader.onload = function(){
+    var b64 = reader.result.split(',')[1];
+    google.script.run
+      .withSuccessHandler(function(r){
+        $('transcript').value = r.transcript; setMode('text');
+        setStatus('audioStatus','ok','Transcribed. Review the text, then generate the nudge or PDF.');
+      })
+      .withFailureHandler(function(e){ setStatus('audioStatus','err',e.message); })
+      .apiTranscribe(b64, f.type || 'audio/mpeg');
+  };
+  reader.readAsDataURL(f);
+}
+
+function sendNudge(){
+  var name=$('leadName').value.trim(), prof=$('profile').value.trim();
+  if(!name || !prof){ setStatus('nudgeStatus','err','Lead name and profile are required.'); return; }
+  $('btnNudge').disabled = true;
+  setStatus('nudgeStatus','busy','Generating nudge and sending to BDA WhatsApp...');
+  google.script.run
+    .withSuccessHandler(function(r){
+      $('btnNudge').disabled = false;
+      setStatus('nudgeStatus','ok','Nudge sent to BDA WhatsApp.');
+      var pv=$('nudgePreview'); pv.style.display='block';
+      pv.innerHTML = '<p class="muted" style="margin:0 0 6px;">What the BDA received:</p><div style="white-space:pre-wrap; font-size:13px;">'+escapeHtml(r.nudge)+'</div>';
+    })
+    .withFailureHandler(function(e){ $('btnNudge').disabled=false; setStatus('nudgeStatus','err',e.message); })
+    .apiSendNudge(name, prof, $('bdaSelect').value);
+}
+
+function makePdf(){
+  var name=$('leadName').value.trim(), prof=$('profile').value.trim(), tr=$('transcript').value.trim();
+  if(!name || !prof || !tr){ setStatus('pdfStatus','err','Lead name, profile and transcript are all required.'); return; }
+  $('btnPdf').disabled = true;
+  setStatus('pdfStatus','busy','Extracting open questions, generating grounded content, building PDF... (~30-60s)');
+  google.script.run
+    .withSuccessHandler(function(r){
+      $('btnPdf').disabled = false;
+      current = { mediaUrl:r.mediaUrl, viewUrl:r.viewUrl, leadName:r.leadName };
+      setStatus('pdfStatus','ok','PDF ready. Review below - nothing has been sent yet.');
+      $('pdfLink').href = r.viewUrl;
+      $('covering').value = r.coveringMessage;
+      $('pdfPreview').style.display = 'block';
+      $('sendStatus').className = 'status';
+    })
+    .withFailureHandler(function(e){ $('btnPdf').disabled=false; setStatus('pdfStatus','err',e.message); })
+    .apiGeneratePdf(name, prof, tr);
+}
+
+function approve(){
+  $('btnApprove').disabled = true;
+  setStatus('sendStatus','busy','Sending PDF to lead WhatsApp...');
+  google.script.run
+    .withSuccessHandler(function(){ $('btnApprove').disabled=false; setStatus('sendStatus','ok','APPROVED - PDF delivered with the covering message.'); })
+    .withFailureHandler(function(e){ $('btnApprove').disabled=false; setStatus('sendStatus','err',e.message); })
+    .apiApproveSend(current.leadName, current.mediaUrl, current.viewUrl, $('covering').value);
+}
+
+function skip(){
+  google.script.run
+    .withSuccessHandler(function(){ $('pdfPreview').style.display='none'; setStatus('sendStatus','ok','SKIPPED - nothing sent to the lead.'); })
+    .apiSkip(current.leadName, current.viewUrl);
+}
+
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+google.script.run.withSuccessHandler(function(r){
+  if(r.phone) $('phone').value = r.phone;
+  if(r.sheetUrl) $('sheetLink').href = r.sheetUrl;
+  var sel = $('bdaSelect');
+  (r.bdas||[]).forEach(function(b){
+    var o=document.createElement('option'); o.value=b.name; o.textContent=b.name; sel.appendChild(o);
+  });
+}).apiGetOnboarding();
+</script>
+</body>
+</html>
